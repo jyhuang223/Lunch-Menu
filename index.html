@@ -188,8 +188,7 @@
                 const base64Data = await fileToBase64(file);
                 
                 // 【已更新為最新穩定支援的模型代碼】
-                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
-                
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key=${apiKey}`;
                 const response = await fetch(url, {
                     method: 'POST',
                     headers: {
