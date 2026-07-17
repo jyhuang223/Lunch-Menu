@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>愛心點餐小助手 - Gemini 2.5 AI 版</title>
+    <!-- 引入 Tailwind CSS 進行精美排版 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .selected {
+            background-color: #059669 !important;
+            color: white !important;
+            border-color: #059669 !important;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen py-8 px-4 font-sans">
+    <div class="max-w-xl mx-auto bg-white rounded-2xl shadow-md overflow-hidden border border-gray-100">
+        
+        <!-- 頁首 -->
+        <div class="bg-emerald-600 p-6 text-white text-center">
+            <h1 class="text-2xl font-bold">愛心點餐小助手 🍱</h1>
+            <p class="text-emerald-100 text-sm mt-1">串接 Gemini 2.5 Flash 視覺模型</p>
+        </div>
+
+        <div class="p-6 space-y-6">
+            <!-- API Key 設定區 (會安全地儲存在使用者的瀏覽器本地 localStorage 中) -->
+            <div class="bg-amber-50 p-4 rounded-xl border border-amber-200">
+                <label class="block text-amber-800 font-semibold text-sm mb-1">🔑 請設定您的 Gemini API Key：</label>
+                <div class="flex gap-2 mt-1">
+                    <input id="apiKeyInput" type="password" class="flex-1 p-2 bg-white border border-amber-300 rounded-lg text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="請貼上 AIzaSy 開頭的 API 金鑰">
+                    <button id="saveKeyBtn" class="px-4 bg-amber-600 text-white rounded-lg text-sm font-medium hover:bg-amber-700 transition shrink-0">
+                        儲存金鑰
+                    </button>
+                </div>
+                <p class="text-xs text-amber-700 mt-2">※ 本地端運作，金鑰僅儲存於您的瀏覽器中，不會上傳到任何第三方伺服器，請安心使用。</p>
+            </div>
+
+            <!-- 1. 上傳圖片 -->
+            <div>
+                <label class="block text-gray-700 font-semibold mb-2">第一步：上傳或拍攝菜單圖片</label>
+                <div class="flex items-center justify-center w-full">
+                    <label class="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100 transition relative overflow-hidden">
+                        <div class="flex flex-col items-center justify-center pt-5 pb-6" id="uploadPrompt">
+                            <svg class="w-8 h-8 mb-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                            <p class="text-sm text-gray-500"><span class="font-semibold">點擊上傳</span> 或 拖曳檔案至此</p>
+                            <p class="text-xs text-gray-400 mt-1">支援 PNG, JPG, JPEG 格式</p>
+                        </div>
+                        <!-- 預覽圖區 -->
+                        <img id="imagePreview" class="hidden absolute inset-0 w-full h-full object-contain bg-black/5" />
+                        <input id="imageFile" type="file" accept="image/*" class="hidden" />
+                    </label>
+                </div>
+                <button id="analyzeBtn" class="w-full mt-3 bg-emerald-600 text-white py-3 rounded-xl font-medium hover:bg-emerald-700 transition flex justify-center items-center gap-2 shadow-sm">
+                    <span>⚡ 開始讓 Gemini 分析菜單</span>
+                </button>
+            </div>
+
+            <!-- AI 辨識動畫 -->
+            <div id="loading" class="hidden text-center py-4 text-emerald-700 font-medium animate-pulse flex items-center justify-center gap-2 bg-emerald-50 rounded-lg">
+                <svg class="animate-spin h-5 w-5 text-emerald-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                AI 正在努力看懂菜單排版，請稍候約 3~5 秒...
+            </div>
+
+            <!-- 2. 生成多選按鈕區 -->
+            <div>
+                <div class="flex justify-between items-center mb-2">
+                    <label class="block text-gray-700 font-semibold">第二步：請點選阿姨要點的菜色 (可多選)</label>
+                    <button id="manualAddBtn" class="text-xs text-emerald-600 hover:text-emerald-700 font-medium">+ 手動新增品項</button>
+                </div>
+                <div id="buttonArea" class="flex flex-wrap gap-2 p-4 bg-gray-50 rounded-xl border border-gray-200 min-h-16">
+                    <span class="text-gray-400 text-sm">請先在上方上傳圖片並點擊分析...</span>
+                </div>
+            </div>
+
+            <!-- 3. 結果與複製 -->
+            <div class="bg-emerald-50 p-4 rounded-xl border border-emerald-100">
+                <label class="block text-emerald-800 font-semibold text-sm mb-1">已選取的菜色（會自動用「、」連接）：</label>
+                <div class="flex gap-2 mt-2">
+                    <input id="resultText" type="text" readonly class="flex-1 p-2.5 bg-white border border-emerald-200 rounded-lg text-gray-800 font-medium focus:outline-none" placeholder="尚未點選">
+                    <button id="copyBtn" class="px-5 bg-emerald-600 text-white rounded-lg font-medium hover:bg-emerald-700 transition flex items-center gap-1 shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+                        複製
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const apiKeyInput = document.getElementById('apiKeyInput');
+        const saveKeyBtn = document.getElementById('saveKeyBtn');
+        const imageFileInput = document.getElementById('imageFile');
+        const uploadPrompt = document.getElementById('uploadPrompt');
+        const imagePreview = document.getElementById('imagePreview');
+        const analyzeBtn = document.getElementById('analyzeBtn');
+        const loading = document.getElementById('loading');
+        const buttonArea = document.getElementById('buttonArea');
+        const resultText = document.getElementById('resultText');
+        const copyBtn = document.getElementById('copyBtn');
+        const manualAddBtn = document.getElementById('manualAddBtn');
+
+        let selectedItems = [];
+
+        // 頁面載入時：讀取已儲存的 API Key
+        window.addEventListener('load', () => {
+            const savedKey = localStorage.getItem('gemini_api_key');
+            if (savedKey) {
+                apiKeyInput.value = savedKey;
+                saveKeyBtn.innerText = '已儲存✓';
+                saveKeyBtn.classList.remove('bg-amber-600');
+                saveKeyBtn.classList.add('bg-green-600');
+            }
+        });
+
+        // 儲存 API Key
+        saveKeyBtn.addEventListener('click', () => {
+            const key = apiKeyInput.value.trim();
+            if (!key) {
+                alert('請輸入有效的 API Key！');
+                return;
+            }
+            localStorage.setItem('gemini_api_key', key);
+            saveKeyBtn.innerText = '已儲存✓';
+            saveKeyBtn.classList.remove('bg-amber-600');
+            saveKeyBtn.classList.add('bg-green-600');
+            alert('API Key 已安全地儲存在此瀏覽器中。');
+        });
+
+        // 當輸入變更時，重置儲存按鈕狀態
+        apiKeyInput.addEventListener('input', () => {
+            saveKeyBtn.innerText = '儲存金鑰';
+            saveKeyBtn.classList.remove('bg-green-600');
+            saveKeyBtn.classList.add('bg-amber-600');
+        });
+
+        // 圖片預覽處理
+        imageFileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(evt) {
+                    imagePreview.src = evt.target.result;
+                    imagePreview.classList.remove('hidden');
+                    uploadPrompt.classList.add('hidden');
+                }
+                reader.readAsDataURL(file);
+            }
+        });
+
+        // 將 File 轉換為 Base64 (Gemini REST API 需要)
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = () => {
+                    const base64String = reader.result.split(',')[1];
+                    resolve(base64String);
+                };
+                reader.onerror = error => reject(error);
+            });
+        }
+
+        // ⚡ 開始呼叫 Gemini API 分析菜單
+        analyzeBtn.addEventListener('click', async () => {
+            const apiKey = apiKeyInput.value.trim();
+            if (!apiKey) {
+                alert('請先在上方貼上並儲存您的 Gemini API Key！');
+                return;
+            }
+
+            const file = imageFileInput.files[0];
+            if (!file) {
+                alert('請先選擇或拍攝一張菜單圖片！');
+                return;
+            }
+
+            // 開啟載入狀態，清空按鈕與選取
+            loading.classList.remove('hidden');
+            buttonArea.innerHTML = '';
+            selectedItems = [];
+            resultText.value = '';
+
+            try {
+                const base64Data = await fileToBase64(file);
+                
+                // 串接 Google Gemini API endpoint
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+                
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        contents: [{
+                            parts: [
+                                {
+                                    text: "請分析這張菜單圖片，提取出所有的食物、飲料、或單品品項名稱（例如：排骨飯、貢丸湯、紅茶）。不要包含價格（如$100）、說明、分類標題、桌號或標點符號。請嚴格只回傳一個標準的 JSON 格式字串陣列，格式如下：[\"品項1\", \"品項2\", \"品項3\"]。不要包含 markdown 標籤（如 ```json ），只回傳純 JSON 陣列。"
+                                },
+                                {
+                                    inlineData: {
+                                        mimeType: file.type,
+                                        data: base64Data
+                                    }
+                                }
+                            ]
+                        }],
+                        generationConfig: {
+                            responseMimeType: "application/json" // 強制 Gemini 2.5 Flash 回傳格式化好的 JSON
+                        }
+                    })
+                });
+
+                if (!response.ok) {
+                    const errData = await response.json();
+                    throw new Error(errData.error?.message || 'API 呼叫失敗');
+                }
+
+                const resData = await response.json();
+                const aiText = resData.candidates[0].content.parts[0].text.trim();
+                
+                // 解析 AI 回傳的品項 JSON
+                const menuItems = JSON.parse(aiText);
+                
+                loading.classList.add('hidden');
+                
+                if (Array.isArray(menuItems) && menuItems.length > 0) {
+                    renderButtons(menuItems);
+                } else {
+                    buttonArea.innerHTML = '<span class="text-red-500 text-sm">AI 成功解析，但沒有在圖片中找到明顯的菜單選項。</span>';
+                }
+
+            } catch (error) {
+                loading.classList.add('hidden');
+                console.error(error);
+                alert(`分析失敗：${error.message}\n請檢查 API Key 是否正確、圖片是否清晰，或稍後再試。`);
+                buttonArea.innerHTML = '<span class="text-red-500 text-sm">連線或解析發生錯誤，請重試。</span>';
+            }
+        });
+
+        // 渲染成多選按鈕
+        function renderButtons(items) {
+            buttonArea.innerHTML = '';
+            items.forEach(item => {
+                createSingleButton(item);
+            });
+        }
+
+        // 建立單個按鈕
+        function createSingleButton(itemName) {
+            const btn = document.createElement('button');
+            btn.className = 'px-4 py-2 bg-white border border-gray-300 rounded-full text-sm font-medium hover:bg-gray-100 transition active:scale-95 text-gray-700';
+            btn.innerText = itemName;
+            
+            btn.addEventListener('click', () => {
+                if (selectedItems.includes(itemName)) {
+                    selectedItems = selectedItems.filter(i => i !== itemName);
+                    btn.classList.remove('selected');
+                } else {
+                    selectedItems.push(itemName);
+                    btn.classList.add('selected');
+                }
+                resultText.value = selectedItems.join('、');
+            });
+
+            buttonArea.appendChild(btn);
+        }
+
+        // 手動新增品項
+        manualAddBtn.addEventListener('click', () => {
+            const newItem = prompt('請輸入要新增的菜色名稱：');
+            if (newItem && newItem.trim()) {
+                // 如果是第一次新增，先清除提示文字
+                if (buttonArea.querySelector('span.text-gray-400')) {
+                    buttonArea.innerHTML = '';
+                }
+                createSingleButton(newItem.trim());
+            }
+        });
+
+        // 複製結果功能
+        copyBtn.addEventListener('click', () => {
+            if (!resultText.value) {
+                alert('請先點選想要複製的菜色！');
+                return;
+            }
+
+            navigator.clipboard.writeText(resultText.value).then(() => {
+                const originalText = copyBtn.innerHTML;
+                copyBtn.innerHTML = `
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                    已複製
+                `;
+                copyBtn.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+                copyBtn.classList.add('bg-blue-600');
+
+                setTimeout(() => {
+                    copyBtn.innerHTML = originalText;
+                    copyBtn.classList.remove('bg-blue-600');
+                    copyBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+                }, 2000);
+            }).catch(err => {
+                alert('複製失敗，請手動複製框框中的文字。');
+            });
+        });
+    </script>
+</body>
+</html>
